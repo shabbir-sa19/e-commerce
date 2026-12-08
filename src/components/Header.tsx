@@ -1,4 +1,5 @@
 "use client"
+
 import Link from 'next/link'
 import ThemeButton from './ThemeButton'
 import AppName from './AppName'
@@ -15,10 +16,12 @@ type HeaderProp = {
 }
 
 const navlinks = [
-  { label: "Products", href: "/products" },
   { label: "Debug", href: "/debug" },
-  { label: "Login", href: "/sign-in" },
-  { label: "Cart", href: "/cart" }
+  { label: "Account", href: "/account" },
+  { label: "Cart", href: "/cart" },
+  { label: "Shop", href: "/shop" },
+  { label: "Checkout", href: "/checkout" },
+
 ];
 
 const Header = () => {
@@ -31,7 +34,7 @@ const Header = () => {
         {/** Logo */}
         <AppName />
         {/** Menu Button */}
-        <Button className={`flex md:hidden focus:bg-primary focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50`} variant={'outline'} onClick={() => { setIsMenuOpen(!isMenuOpen) }}>
+        <Button className={`flex md:hidden focus-visible:ring-2 focus-visible:ring-ring/50`} variant={'outline'} onClick={() => { setIsMenuOpen(!isMenuOpen) }}>
           <Menu className="" />
         </Button>
         {/** Navigation Menu */}

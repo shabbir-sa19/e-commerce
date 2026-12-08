@@ -1,5 +1,4 @@
 "use client"
-import { Counter } from '@/components/feature/counter/Counter'
 import { Separator } from '@/components/ui/separator'
 
 export default function DebugPage() {
@@ -14,7 +13,6 @@ export default function DebugPage() {
         Debug Page
       </div>
       <Separator className={"my-4"} />
-      <Counter />
     </section>
   )
 }

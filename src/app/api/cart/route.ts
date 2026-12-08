@@ -3,83 +3,105 @@ import { connectToDatabase } from "@/lib/db";
 import Cart from "@/models/Cart";
 import ProductModel from "@/models/Product";
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { Product } from "@/types/types";
-import { Types } from "mongoose";
+import { auth, currentUser } from "@clerk/nextjs/server";
 
-const addItemSchema = z.object({
-  productId: z.string().trim().min(1),
-  quantity: z.number().int().min(1).max(99).default(1),
+const cartItemSchema = z.object({
+  productId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid product ID."),
+  quantity: z.number().int().min(1).max(99),
 }).strict();
 
-function cartResponse(items: Array<{
+type CartItemData = {
+  productId: { toString(): string };
   slug: string;
   name: string;
   image: string;
   priceMinor: number;
   currency: string;
   quantity: number;
-}>) {
-  const subtotalMinor = items.reduce((subtotal, item) => subtotal + item.priceMinor * item.quantity, 0,);
+};
+
+function cartResponse(items: CartItemData[]) {
+  const serializedItems = items.map((item) => ({
+    ...item,
+    productId: item.productId.toString(),
+  }));
+  const subtotalMinor = serializedItems.reduce(
+    (subtotal, item) => subtotal + item.priceMinor * item.quantity,
+    0,
+  );
   if (!Number.isSafeInteger(subtotalMinor)) return null;
-  return { items, subtotalMinor };
+  return { items: serializedItems, subtotalMinor };
 }
 
-function respondWithCart(
-  items: Parameters<typeof cartResponse>[0],
-  status = 200,
-) {
+function respondWithCart(items: CartItemData[], status = 200) {
   const cart = cartResponse(items);
-  if (!cart) return NextResponse.json({ error: "Cart total is outside the supported range." }, { status: 409 });
-  return NextResponse.json({ cart }, { status });
+  if (!cart) {
+    return NextResponse.json(
+      { error: "Cart total is outside the supported range." },
+      { status: 409 },
+    );
+  }
+  return NextResponse.json(cart, { status });
+}
+
+async function getAuthenticatedUserId() {
+  // Use `auth.protect()` to return a `404` error for unauthenticated requests
+  await auth.protect()
+
+  // Use `currentUser()` to get the Backend `User` object
+  const user = await currentUser()
+  console.log(user)
+  return user?.id;
 }
 
 export async function GET() {
-  const { userId } = await auth()
+  const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return NextResponse.json({ error: "Authentication Required." }, { status: 401 });
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
   try {
     await connectToDatabase();
     const cart = await Cart.findOne({ userId }).lean().exec();
-    // return respondWithCart(cart?.items ?? []);
-    if (!cart) {
-      return NextResponse.json({ error: "Cart total is outside the supported range." }, { status: 409 });
-    }
-    const items = cart.items
-    const subtotalMinor = items.reduce((subtotal, item) => subtotal + item.priceMinor * item.quantity, 0,);
-    return NextResponse.json({ items, subtotalMinor }, { status: 200 })
+    return respondWithCart(cart?.items ?? []);
   } catch (error) {
     if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 })
+    return NextResponse.json({ error: "Unable to load cart." }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth()
+  const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return NextResponse.json({ error: "Authentication Required." }, { status: 401 });
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
-  const body = await request.json();
-  const parsed = addItemSchema.safeParse(body);
+  const parsed = cartItemSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 })
+    return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
 
   try {
     await connectToDatabase();
-
-    const product: Product = await ProductModel.findOne({ productId: parsed.data.productId, status: "active" })
+    const product = await ProductModel.findOne({
+      _id: parsed.data.productId,
+      status: "active",
+    })
       .select("slug name image priceMinor currency stock")
       .lean()
       .exec();
 
-    if (!product) { return NextResponse.json({ error: "Product not found." }, { status: 404 }) }
-    if (!Number.isSafeInteger(product.priceMinor) || product.priceMinor < 0 || !Number.isInteger(product.stock) || product.stock < 0) {
+    if (!product) {
+      return NextResponse.json({ error: "Product not found." }, { status: 404 });
+    }
+    if (
+      !Number.isSafeInteger(product.priceMinor) ||
+      product.priceMinor < 0 ||
+      !Number.isInteger(product.stock) ||
+      product.stock < 0
+    ) {
       return NextResponse.json({ error: "Product pricing or stock is invalid." }, { status: 409 });
     }
     if (parsed.data.quantity > product.stock) {
@@ -93,7 +115,6 @@ export async function POST(request: NextRequest) {
     }
 
     const existingItem = cart.items.find((item) => item.slug === product.slug);
-
     if (existingItem) {
       const quantity = existingItem.quantity + parsed.data.quantity;
       if (quantity > product.stock || quantity > 99) {
@@ -109,47 +130,45 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Cart item limit reached." }, { status: 409 });
       }
       cart.items.push({
+        productId: product._id,
         slug: product.slug,
         name: product.name,
         image: product.image,
         priceMinor: product.priceMinor,
         currency: product.currency,
         quantity: parsed.data.quantity,
-        productId: new Types.ObjectId
       });
     }
 
     await cart.save();
-    const res = cartResponse(cart.items);
-    if (!res) {
-      return NextResponse.json({ error: "Cart item error." }, { status: 409 });
-    }
-    return NextResponse.json({ items: res.items, subTotal: Number(res.subtotalMinor) }, { status: 201 });
+    return respondWithCart(cart.items, 201);
   } catch (error) {
     if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ error: "Something went wrong." }, { status: 500 })
+    return NextResponse.json({ error: "Unable to update cart." }, { status: 500 });
   }
 }
 
 export async function PUT(request: NextRequest) {
-  const { userId } = await auth()
+  const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return NextResponse.json({ error: "Authentication Required." }, { status: 401 });
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
-  const body = await request.json();
-  const parsed = addItemSchema.safeParse(body);
+  const parsed = cartItemSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 })
+    return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
 
   try {
     await connectToDatabase();
     const [cart, product] = await Promise.all([
       Cart.findOne({ userId }).exec(),
-      ProductModel.findOne({ _id: parsed.data.productId, status: "active" })
+      ProductModel.findOne({
+        _id: parsed.data.productId,
+        status: "active",
+      })
         .select("slug name image priceMinor currency stock")
         .lean()
         .exec(),
@@ -165,11 +184,10 @@ export async function PUT(request: NextRequest) {
     ) {
       return NextResponse.json({ error: "Product pricing or stock is invalid." }, { status: 409 });
     }
-    // review fontend quantity value and to be fixed.
     if (parsed.data.quantity > product.stock) {
       return NextResponse.json({ error: "Requested quantity exceeds available stock." }, { status: 409 });
     }
-    if (cart.items.some((cartItem) => cartItem.currency !== product.currency)) {
+    if (cart.items.some((item) => item.currency !== product.currency)) {
       return NextResponse.json({ error: "Products in one cart must use the same currency." }, { status: 409 });
     }
 
@@ -188,26 +206,26 @@ export async function PUT(request: NextRequest) {
     return respondWithCart(cart.items);
   } catch (error) {
     if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ error: "Something went wrong." }, { status: 500 })
+    return NextResponse.json({ error: "Unable to update cart." }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
-  const { userId } = await auth()
+  const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return NextResponse.json({ error: "Authentication Required." }, { status: 401 });
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
   try {
-    const body = await request.json();
-
     await connectToDatabase();
     const slug = request.nextUrl.searchParams.get("slug")?.trim().toLowerCase();
 
     if (slug) {
-      if (slug.length > 120) return NextResponse.json({ error: "Invalid product slug." }, { status: 400 });
+      if (slug.length > 120) {
+        return NextResponse.json({ error: "Invalid product slug." }, { status: 400 });
+      }
       const cart = await Cart.findOne({ userId }).exec();
       if (!cart) return respondWithCart([]);
 
@@ -220,8 +238,8 @@ export async function DELETE(request: NextRequest) {
     return respondWithCart([]);
   } catch (error) {
     if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ error: "Something went wrong." }, { status: 500 })
+    return NextResponse.json({ error: "Unable to update cart." }, { status: 500 });
   }
 }

@@ -2,9 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { buttonVariants } from './ui/button'
 
-type Props = {}
-
-const HomePage = (props: Props) => {
+const HomePage = () => {
   return (
     <section className="relative flex w-full h-full ">
       <div className="">
@@ -21,7 +19,7 @@ const HomePage = (props: Props) => {
           <p className="text-base">Objects for slower living</p>
           <h1 className="tracking-tight font-normal font-heading text-5xl">Make room for the everyday.</h1>
           <p className="text-2xl font-semibold">Thoughtful things, made to be used, loved, and kept.</p>
-          <Link className={buttonVariants({ variant: 'default', className: "inline min-h-12 gap-2 align-middle font-semibold" })} href="/products">Explore the collection <span aria-hidden="true">↗</span></Link>
+          <Link className={buttonVariants({ variant: 'default', className: "inline min-h-12 gap-2 align-middle font-semibold" })} href="/shop">Explore the collection <span aria-hidden="true">↗</span></Link>
         </div>
       </div>
     </section>

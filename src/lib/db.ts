@@ -1,8 +1,5 @@
 import mongoose, { Connection } from 'mongoose'
 
-const URI = "mongodb+srv://shabbirsa19_db_user:Dy9AvwPDWC8Ln0bY@cluster0.9jzacz0.mongodb.net";
-const DBNAME = "atelier"
-
 declare global {
   var globalForMongoose: {
     conn: Connection | null;
@@ -20,18 +17,21 @@ export async function connectToDatabase() {
   if (cached.conn) {
     return cached.conn;
   }
-  // If no connection promise exists, create a new one
   if (!cached.promise) {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) {
+      throw new Error("MONGODB_URI is not configured.");
+    }
+
     const opts = {
-      bufferCommands: false, // Disable mongoose buffering
-      maxPoolSize: 10, // Maintain up to 10 socket connections
-      serverSelectionTimeoutMS: 5000, // Keep trying to send operations for 5 seconds
-      socketTimeoutMS: 45000, // Close sockets after 45 seconds of inactivity
-      // family: 4, // Use IPv4, skip trying IPv6
+      bufferCommands: false,
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
     };
 
     cached.promise = mongoose
-      .connect(`${URI}/${DBNAME}`, opts)
+      .connect(uri, opts)
       .then((mongoose) => {
         return mongoose.connection;
       });
@@ -39,7 +39,6 @@ export async function connectToDatabase() {
 
   try {
     cached.conn = await cached.promise;
-    // console.log("MongoDB connected successfully");
     return cached.conn;
   } catch (error) {
     // Reset the promise on error to allow retries
@@ -49,8 +48,6 @@ export async function connectToDatabase() {
   }
 }
 
-// Optinal settings
-// Event listeners for connection monitoring
 mongoose.connection.on("connected", () => {
   console.log("Mongoose connected to MongoDB");
 });
@@ -63,7 +60,6 @@ mongoose.connection.on("disconnected", () => {
   console.log("Mongoose disconnected from MongoDB");
 });
 
-// Graceful shutdown
 process.on("SIGINT", async () => {
   await mongoose.connection.close();
   console.log("Mongoose connection closed through app termination");

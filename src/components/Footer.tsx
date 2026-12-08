@@ -3,7 +3,7 @@ import AppName from './AppName'
 const Footer = () => {
   return (
     <footer className="body-font">
-      <div className="px-5 py-8 flex items-center justify-center sm:flex-row flex-col border">
+      <div className="px-5 py-8 flex items-center justify-center sm:flex-row flex-col">
         <AppName />
         <p className="text-sm sm:ml-4 sm:pl-4 sm:border-l-2 sm:py-2 sm:mt-0 mt-4">&copy; All Right Reserved</p>
         <span className="inline-flex sm:ml-auto sm:mt-0 mt-4 justify-center sm:justify-start">

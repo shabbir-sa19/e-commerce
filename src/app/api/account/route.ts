@@ -1,4 +1,6 @@
-import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
+"use server"
+
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -11,19 +13,36 @@ const profileSchema = z.object({
 );
 
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const authReq = request.headers.get("Authorization")
   try {
-    await auth.protect();
+    if (!authReq?.startsWith("Bearer ")) {
+      return Response.json({ error: "Missing token" }, { status: 401 });
+    }
+    const bearerToken = authReq.slice(7);
 
-    const user = await currentUser();
-    if (!user) {
+    const { isAuthenticated, userId, sessionStatus, getToken } = await auth()
+
+    if (!isAuthenticated) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    console.log(userId)
+
+    if (bearerToken !== await getToken()) {
+      console.log("invalid token")
+    }
+
+    console.log(sessionStatus)
+
+    if (!userId) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
-    console.log(user)
-    return NextResponse.json({ userId: user.id }, { status: 200 });
+
+    return NextResponse.json({ userId }, { status: 200 });
   } catch (error) {
     if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.log(error)
+      return NextResponse.json({ error: error.name }, { status: 500 })
     }
     return NextResponse.json({ error: "Unable to fetch User." }, { status: 500 })
   }

@@ -1,11 +1,9 @@
-import mongoose from "mongoose";
-
 export type ProductCategory = {
   id?: string;
   name: string;
 }
 export type Product = {
-  _id?: string | mongoose.Types.ObjectId;
+  _id?: string;
   name: string;
   slug: string;
   category: string;
@@ -20,7 +18,8 @@ export type Product = {
 };
 
 export type CartItem = {
-  id?: string | mongoose.Types.ObjectId;
+  id?: string;
+  productId?: string;
   slug: string;
   name: string;
   image: string;

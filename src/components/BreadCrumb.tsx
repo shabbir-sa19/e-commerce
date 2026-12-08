@@ -21,7 +21,7 @@ const BreadCrumb = () => {
                   <BreadcrumbItem>
                     <BreadcrumbLink
                       render={
-                        <Link href={`/${item}`}>
+                        <Link href={idx === 0 ? "/" : `/shop/?category=${item}`}>
                           {idx === 0 ? "HOME" : item}
                         </Link>} />
                   </BreadcrumbItem>
