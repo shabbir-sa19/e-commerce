@@ -1,44 +1,77 @@
 "use client"
 
-import { useAddCartItem } from '@/lib/queries/cart'
-import type { Product } from '@/types/types'
-import { useUser } from '@clerk/nextjs'
+import type { Cart, CartItem, Product } from '@/types/types'
+import { useAuth, useUser } from '@clerk/nextjs'
 import { useState } from 'react'
 import { Check, ShoppingBag } from 'lucide-react'
 import Link from 'next/link'
 import { Button, buttonVariants } from './ui/button'
+import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Skeleton } from './ui/skeleton'
 
 type Props = {
   product: Pick<Product, '_id' | 'slug' | 'name' | 'image' | 'priceMinor' | 'currency' | 'stock'>
 }
 
 export const AddToCart = ({ product }: Props) => {
-  const { isLoaded, isSignedIn } = useUser()
-  const addCartItem = useAddCartItem()
+  const { userId, isSignedIn, getToken } = useAuth()
   const [added, setAdded] = useState(false)
+  const queryClient = useQueryClient()
+  const { data, error, isPending } = useQuery({
+    queryKey: ["cart"],
+    queryFn: async () => {
+      const token = await getToken()
+      const response = await fetch(`/api/cart`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+      if (!response.ok) {
+        throw new Error(response.statusText)
+      }
+      const result: Cart = await response.json();
+      return result
+    },
+  })
+
+  const updateCart = useMutation({
+    mutationFn: async ({ productId, quantity }: { productId: any, quantity: number }) => {
+
+    },
+    onSuccess: async () => {
+      queryClient.invalidateQueries({ queryKey: ["cart"] })
+    }
+  })
 
   const handleAddToCart = () => {
-    setAdded(false)
-    if (!isLoaded || !isSignedIn) return
-    addCartItem.mutate(
-      { product, quantity: 1 },
-      { onSuccess: () => setAdded(true) },
-    )
+    setAdded(true)
+
   }
 
+  if (!isSignedIn) (
+    <Link href="/sign-in" className={buttonVariants({ size: "lg", className: "w-full" })}>
+      Sign in to add to your bag
+    </Link>
+  )
+
+  if (isPending) {
+    return (
+      <Button className={"w-full"} size={'lg'}>Loading...</Button>
+    );
+  }
+  if (error) {
+    return (
+      <Button className={"w-full"} size={'lg'} disabled>{error.message}</Button>
+    );
+  }
   return (
     <div className="space-y-3">
-      {!isLoaded ? (
-        <Button className="w-full" size="lg" disabled>Loading account…</Button>
-      ) : product.stock < 1 ? (
+      {data.items?.length === 0 ? (
         <Button className="w-full" size="lg" disabled>Sold out</Button>
-      ) : !isSignedIn ? (
-        <Link href="/sign-in" className={buttonVariants({ size: "lg", className: "w-full" })}>
-          Sign in to add to your bag
-        </Link>
       ) : (
-        <Button className="w-full" size="lg" onClick={handleAddToCart} disabled={addCartItem.isPending}>
-          {addCartItem.isPending ? (
+        <Button className="w-full" size="lg" onClick={handleAddToCart} disabled={isPending}>
+          {isPending ? (
             "Adding to your bag…"
           ) : added ? (
             <><Check aria-hidden="true" /> Added to your bag</>
@@ -52,8 +85,8 @@ export const AddToCart = ({ product }: Props) => {
           View your bag
         </Link>
       )}
-      {addCartItem.isError && (
-        <p className="text-sm text-destructive" role="alert">{addCartItem.error.message}</p>
+      {error && (
+        <p className="text-sm text-destructive" role="alert">{error}</p>
       )}
     </div>
   )

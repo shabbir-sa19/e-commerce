@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
       ];
     }
 
+    console.log(filter)
     await connectToDatabase();
 
     const [products, total] = await Promise.all([

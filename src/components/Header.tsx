@@ -11,7 +11,7 @@ import { Show, SignInButton, UserButton } from '@clerk/nextjs'
 import { CartButton } from './CartButton'
 
 type HeaderProp = {
-  pathname: string | null,
+  pathname: string | undefined,
   closeNav: () => void
 }
 
@@ -70,7 +70,7 @@ function HeaderNavLinks({ pathname, closeNav }: HeaderProp) {
         <Link
           key={link.href}
           href={link.href}
-          className={`inline-flex m-0.5 px-4 border-b md:border-0 md:px-2 py-1 rounded-md font-medium transition-all focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 ${pathname === link.href ? "bg-accent text-muted-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
+          className={`inline-flex m-0.5 px-4 border-b md:border-0 md:px-2 py-1 rounded-md font-medium transition-all focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 ${pathname === link.href ? "bg-muted text-muted-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
           onClick={closeNav}
         >
           {link.label}

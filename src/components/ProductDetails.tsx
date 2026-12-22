@@ -5,14 +5,28 @@ import Link from "next/link";
 import { AddToCart } from "@/components/AddToCart";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useProduct } from "@/lib/queries/products";
 import { formatPrice } from "@/lib/utils";
+import { Product } from "@/types/types";
+import { useQuery } from "@tanstack/react-query";
+
 
 export default function ProductDetails({ slug }: { slug: string }) {
-  const productQuery = useProduct(slug);
-  const product = productQuery.data;
+  const { isPending, data, error, refetch } = useQuery({
+    queryKey: ["Product"],
+    queryFn: async () => {
+      const response = await fetch(`/api/products/${slug}`, {
+        method: 'GET',
+      });
+      if (!response.ok) {
+        console.log(response.status);
+        throw new Error(response.statusText)
+      }
+      const result: Product = await response.json();
+      return result
+    },
+  })
 
-  if (productQuery.isPending) {
+  if (isPending) {
     return (
       <div className="mt-8 grid animate-pulse gap-10 lg:grid-cols-2 lg:gap-16" aria-busy="true">
         <div className="aspect-square rounded-3xl bg-muted" />
@@ -27,74 +41,61 @@ export default function ProductDetails({ slug }: { slug: string }) {
     );
   }
 
-  if (productQuery.isError && !product) {
+  if (error) {
     return (
       <div role="alert" className="mt-8 rounded-2xl border border-destructive/40 bg-card px-6 py-12 text-center">
-        <h1 className="text-xl font-semibold">We couldn&apos;t load this product.</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{productQuery.error.message}</p>
+        <h1 className="text-xl font-semibold">We couldn&apos;t load this data.</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
         <div className="mt-5 flex justify-center gap-3">
-          <Button variant="outline" onClick={() => productQuery.refetch()}>Try again</Button>
+          <Button variant="outline" onClick={() => refetch()}>Try again</Button>
           <Link className={buttonVariants({ variant: "outline" })} href="/shop">Browse the collection</Link>
         </div>
       </div>
     );
   }
 
-  if (!product) {
-    return (
-      <div className="mt-8 rounded-2xl border border-dashed px-6 py-12 text-center">
-        <h1 className="text-xl font-semibold">Product not found</h1>
-        <Link className={`${buttonVariants({ variant: "outline" })} mt-5`} href="/shop">Browse the collection</Link>
-      </div>
-    );
-  }
-
   return (
-    <>
-      {productQuery.isFetching && (
-        <p className="mt-4 text-sm text-muted-foreground" role="status">Refreshing product details…</p>
-      )}
-      {productQuery.isError && (
-        <p className="mt-4 text-sm text-destructive" role="status">
-          The latest refresh failed. Showing saved product details. {productQuery.error.message}
-        </p>
-      )}
-      <div className="mt-8 grid gap-10 lg:grid-cols-2 lg:gap-16">
-        <div className="relative aspect-square overflow-hidden rounded-3xl bg-muted">
-          <Image
-            src={product.image}
-            alt={product.name}
-            fill
-            priority
-            sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover"
-          />
-          {product.featured && (
-            <Badge className="absolute left-4 top-4">Bestseller</Badge>
-          )}
-        </div>
-        <section className="flex flex-col justify-center py-2">
-          <Link href={`/shop?category=${encodeURIComponent(product.category)}`} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-            {product.category}
-          </Link>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{product.name}</h1>
-          <div className="mt-5 flex items-baseline gap-3">
-            <p className="text-2xl font-semibold">{formatPrice(product.priceMinor, product.currency)}</p>
-            {product.mrp > product.priceMinor && (
-              <p className="text-base text-muted-foreground line-through">{formatPrice(product.mrp, product.currency)}</p>
+    <div className="mt-8 grid gap-10 lg:grid-cols-2 lg:gap-16" >
+      {data ? (
+        <>
+          <div className="relative aspect-square overflow-hidden rounded-3xl bg-muted">
+            <Image
+              src={data.image}
+              alt={data.name}
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              className="object-cover"
+            />
+            {data.featured && (
+              <Badge className="absolute left-4 top-4">Bestseller</Badge>
             )}
           </div>
-          <p className="mt-6 leading-7 text-muted-foreground">{product.description}</p>
-          <p className={`mt-6 text-sm ${product.stock > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}>
-            {product.stock > 0 ? `${product.stock} in stock` : "Currently out of stock"}
-          </p>
-          <div className="mt-5 max-w-sm">
-            <AddToCart product={product} />
-          </div>
-          <p className="mt-4 text-xs text-muted-foreground">Secure checkout and shipping details are confirmed before payment.</p>
-        </section>
-      </div>
-    </>
-  );
+          <section className="flex flex-col justify-center py-2">
+            <Link href={`/shop?category=${encodeURIComponent(data.category)}`} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+              {data.category}
+            </Link>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{data.name}</h1>
+            <div className="mt-5 flex items-baseline gap-3">
+              <p className="text-2xl font-semibold">{formatPrice(data.priceMinor, data.currency)}</p>
+              {data.mrp > data.priceMinor && (
+                <p className="text-base text-muted-foreground line-through">{formatPrice(data.mrp, data.currency)}</p>
+              )}
+            </div>
+            <p className="mt-6 leading-7 text-muted-foreground">{data.description}</p>
+            <p className={`mt-6 text-sm ${data.stock > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}>
+              {data.stock > 0 ? `${data.stock} in stock` : "Currently out of stock"}
+            </p>
+            <div className="mt-5 max-w-sm">
+              <AddToCart product={data} />
+            </div>
+            <p className="mt-4 text-xs text-muted-foreground">Secure checkout and shipping details are confirmed before payment.</p>
+          </section>
+        </>
+      ) : (
+        <div className="">{JSON.stringify(data, null, 2)}</div>
+      )}
+    </div>
+  )
 }
 

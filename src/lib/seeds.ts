@@ -4,6 +4,7 @@ const products: Product[] = [
   {
     name: "Everyday ceramic mug",
     slug: "everyday-ceramic-mug",
+    categoryId: "",
     category: "Ceramics",
     description: "A quietly beautiful stoneware mug with a comfortable handle and a softly glazed finish. Made for slow mornings and long conversations.",
     image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=1200&q=85",

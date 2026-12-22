@@ -1,12 +1,13 @@
 "use client"
-import { useShoppingCart } from '@/hooks/useShoppingCart'
+
 import { buttonVariants } from './ui/button'
 import { ShoppingCart } from 'lucide-react'
 import Link from 'next/link'
 
 export const CartButton = () => {
-  const cart = useShoppingCart()
-  const count = cart.items.reduce((total, item) => total + item.quantity, 0)
+
+  // const count = cart.items.reduce((total, item) => total + item.quantity, 0)
+  const count = 0
 
   return (
     <Link

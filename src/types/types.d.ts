@@ -1,11 +1,12 @@
 export type ProductCategory = {
-  id?: string;
+  _id?: mongoose.Types.ObjectId;
   name: string;
 }
 export type Product = {
   _id?: string;
   name: string;
   slug: string;
+  categoryId?: mongoose.Types.ObjectId;
   category: string;
   description: string;
   image: string;
@@ -18,19 +19,24 @@ export type Product = {
 };
 
 export type CartItem = {
-  id?: string;
-  productId?: string;
+  _id?: mongoose.Types.ObjectId;
+  productId: mongoose.Types.ObjectId;
   slug: string;
   name: string;
   image: string;
   priceMinor: number;
   currency: string;
   quantity: number;
-  stock?: number;
+  stock: number;
+};
+
+type Cart = {
+  userId: mongoose.Types.ObjectId;
+  items: CartItem[];
 };
 
 export type Customer = {
-  id?: string;
+  _id?: mongoose.Types.ObjectId;
   name: string;
   email: string;
   phone: string;

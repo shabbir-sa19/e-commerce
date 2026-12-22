@@ -20,30 +20,6 @@ type CartItemData = {
   quantity: number;
 };
 
-function cartResponse(items: CartItemData[]) {
-  const serializedItems = items.map((item) => ({
-    ...item,
-    productId: item.productId.toString(),
-  }));
-  const subtotalMinor = serializedItems.reduce(
-    (subtotal, item) => subtotal + item.priceMinor * item.quantity,
-    0,
-  );
-  if (!Number.isSafeInteger(subtotalMinor)) return null;
-  return { items: serializedItems, subtotalMinor };
-}
-
-function respondWithCart(items: CartItemData[], status = 200) {
-  const cart = cartResponse(items);
-  if (!cart) {
-    return NextResponse.json(
-      { error: "Cart total is outside the supported range." },
-      { status: 409 },
-    );
-  }
-  return NextResponse.json(cart, { status });
-}
-
 async function getAuthenticatedUserId() {
   // Use `auth.protect()` to return a `404` error for unauthenticated requests
   await auth.protect()
@@ -55,15 +31,20 @@ async function getAuthenticatedUserId() {
 }
 
 export async function GET() {
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  }
+  const { isAuthenticated, userId } = await auth()
 
+  // If isAuthenticated is false, the token is invalid
+  if (!isAuthenticated) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  console.log(userId)
   try {
     await connectToDatabase();
     const cart = await Cart.findOne({ userId }).lean().exec();
-    return respondWithCart(cart?.items ?? []);
+    if (!cart) {
+      return NextResponse.json([], { status: 500 });
+    }
+    return NextResponse.json(cart, { status: 200 });
   } catch (error) {
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -141,7 +122,7 @@ export async function POST(request: NextRequest) {
     }
 
     await cart.save();
-    return respondWithCart(cart.items, 201);
+    return NextResponse.json(cart.items, { status: 201 });
   } catch (error) {
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -203,7 +184,7 @@ export async function PUT(request: NextRequest) {
     item.currency = product.currency;
     await cart.save();
 
-    return respondWithCart(cart.items);
+    return NextResponse.json(cart.items, { status: 200 });
   } catch (error) {
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -227,15 +208,15 @@ export async function DELETE(request: NextRequest) {
         return NextResponse.json({ error: "Invalid product slug." }, { status: 400 });
       }
       const cart = await Cart.findOne({ userId }).exec();
-      if (!cart) return respondWithCart([]);
+      if (!cart) return NextResponse.json([], { status: 200 });
 
       cart.items = cart.items.filter((item) => item.slug !== slug);
       await cart.save();
-      return respondWithCart(cart.items);
+      return NextResponse.json(cart.items, { status: 200 });
     }
 
     await Cart.deleteOne({ userId }).exec();
-    return respondWithCart([]);
+    return NextResponse.json({}, { status: 200 });
   } catch (error) {
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

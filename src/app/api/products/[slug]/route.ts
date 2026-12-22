@@ -4,10 +4,12 @@ import { type NextRequest, NextResponse } from "next/server";
 
 type RouteContext = { params: Promise<{ slug: string }>; };
 
-export async function GET(_request: NextRequest, { params }: RouteContext) {
+export async function GET(_request: NextRequest, ctx: RouteContext) {
+  const { slug } = await ctx.params;
   try {
-    const { slug } = await params;
-
+    if (!slug) {
+      return NextResponse.json({ error: "Unable to find products." }, { status: 400 })
+    }
     await connectToDatabase();
 
     const product = await ProductModel.findOne({ slug: slug.toLowerCase(), status: "active", }).lean().exec();

@@ -1,57 +1,72 @@
 "use client";
 
-import { useShoppingCart } from "@/hooks/useShoppingCart";
-import {
-  useRemoveCartItem,
-  useUpdateCartItem,
-} from "@/lib/queries/cart";
 import { formatPrice } from "@/lib/utils";
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonVariants } from "./ui/button";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Skeleton } from "./ui/skeleton";
+import { Cart } from "@/types/types";
+import mongoose from "mongoose";
 
+type CartProp = {
+  productId: string | mongoose.Types.ObjectId | undefined,
+  quantity?: number | undefined
+}
 export default function CartView() {
-  const cart = useShoppingCart();
-  const updateCartItem = useUpdateCartItem();
-  const removeCartItem = useRemoveCartItem();
+  const queryClient = useQueryClient()
   const [actionError, setActionError] = useState<string>();
-  const items = cart.items;
-  const subtotal = items.reduce((sum, item) => sum + item.priceMinor * item.quantity, 0);
-  const mutationPending = updateCartItem.isPending || removeCartItem.isPending;
-  const mutationError = updateCartItem.error ?? removeCartItem.error;
+  const { data, error, isPending, status, refetch } = useQuery({
+    queryKey: [""],
+    queryFn: (): Cart => {
+      return {
+        userId: "test-001",
+        items: []
+      }
+    }
+  })
+  const useUpdateCartItem = useMutation({
+    mutationFn: async ({ productId, quantity }: CartProp) => {
+    },
+    onError: (error) => {
+      setActionError(error.message)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [""] })
+    },
+  })
+  const useRemoveCartItem = useMutation({
+    mutationFn: async ({ productId }: CartProp) => {
+      return
+    },
+    onError: (error) => {
+      setActionError(error.message)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [""] })
+    },
+  })
 
-  if (!cart.isLoaded || (cart.isSignedIn && cart.isPending)) {
+  const items = data?.items || []
+  const subtotal = items.reduce((sum, item) => sum + item.priceMinor * item.quantity, 0);
+
+  if (isPending) {
     return (
       <div className="mt-8 space-y-4" aria-label="Loading saved cart" aria-busy="true">
-        <div className="h-28 animate-pulse rounded-2xl bg-muted" />
-        <div className="h-28 animate-pulse rounded-2xl bg-muted" />
+        <Skeleton className="h-28 animate-pulse rounded-2xl" />
+        <Skeleton className="h-28 animate-pulse rounded-2xl" />
       </div>
     );
   }
 
-  if (!cart.isSignedIn) {
-    return (
-      <div className="mt-8 rounded-3xl border border-dashed bg-card px-6 py-16 text-center">
-        <ShoppingBag className="mx-auto size-10 text-muted-foreground" aria-hidden="true" />
-        <h2 className="mt-5 text-xl font-semibold">Sign in to view your bag</h2>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          Your bag is saved to your account and available across your devices.
-        </p>
-        <Link href="/sign-in" className={`${buttonVariants()} mt-6`}>
-          Sign in
-        </Link>
-      </div>
-    );
-  }
-
-  if (cart.isError && !cart.data) {
+  if (error) {
     return (
       <div role="alert" className="mt-8 rounded-2xl border border-destructive/40 bg-card px-6 py-12 text-center">
-        <h2 className="text-xl font-semibold">We couldn’t load your saved bag.</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{cart.error.message}</p>
-        <Button className="mt-5" variant="outline" onClick={() => cart.refetch()}>Try again</Button>
+        <h2 className="text-xl font-semibold">We couldn&apos;t load your saved bag.</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        <Button className="mt-5" variant="outline" onClick={() => refetch()}>Try again</Button>
       </div>
     );
   }
@@ -59,14 +74,6 @@ export default function CartView() {
   if (items.length === 0) {
     return (
       <div className="mt-8 rounded-3xl border border-dashed bg-card px-6 py-16 text-center">
-        {cart.isFetching && (
-          <p className="mb-3 text-sm text-muted-foreground" role="status">Refreshing your saved bag…</p>
-        )}
-        {cart.isError && (
-          <p className="mb-3 text-sm text-destructive" role="status">
-            The latest refresh failed. The saved bag may have changed. {cart.error.message}
-          </p>
-        )}
         <ShoppingBag className="mx-auto size-10 text-muted-foreground" aria-hidden="true" />
         <h2 className="mt-5 text-xl font-semibold">Your bag is waiting</h2>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
@@ -79,34 +86,26 @@ export default function CartView() {
     );
   }
 
-  const updateQuantityForItem = (slug: string, productId: string | undefined, quantity: number) => {
+  const updateQuantityForItem = (productId: string | undefined, quantity: number) => {
     setActionError(undefined);
     if (!productId) {
       setActionError("This saved cart item is missing its product reference. Remove it and add it again.");
       return;
     }
-    updateCartItem.mutate({ slug, productId, quantity });
+    useUpdateCartItem.mutate({ productId, quantity });
   };
 
-  const removeItem = (slug: string) => {
+  const removeItem = (productId: string | undefined) => {
     setActionError(undefined);
-    removeCartItem.mutate(slug);
+    useRemoveCartItem.mutate({ productId });
   };
 
   return (
     <section className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div>
-        {cart.isFetching && (
-          <p className="mb-3 text-sm text-muted-foreground" role="status">Refreshing your saved bag…</p>
-        )}
-        {cart.isError && (
-          <p className="mb-3 text-sm text-destructive" role="status">
-            The latest refresh failed. Showing saved cart data. {cart.error.message}
-          </p>
-        )}
-        {(actionError || mutationError) && (
+        {(actionError) && (
           <p className="mb-3 text-sm text-destructive" role="alert">
-            {actionError ?? mutationError?.message}
+            {actionError}
           </p>
         )}
         <div className="divide-y rounded-2xl border bg-card px-4 sm:px-6">
@@ -126,8 +125,8 @@ export default function CartView() {
                       variant="ghost"
                       size="icon"
                       aria-label={`Decrease ${item.name} quantity`}
-                      disabled={item.quantity <= 1 || mutationPending}
-                      onClick={() => updateQuantityForItem(item.slug, item.productId, item.quantity - 1)}
+                      disabled={item.quantity <= 1}
+                      onClick={() => updateQuantityForItem(item.productId, item.quantity - 1)}
                     >
                       <Minus aria-hidden="true" />
                     </Button>
@@ -136,8 +135,8 @@ export default function CartView() {
                       variant="ghost"
                       size="icon"
                       aria-label={`Increase ${item.name} quantity`}
-                      disabled={item.quantity >= (item.stock ?? 99) || mutationPending}
-                      onClick={() => updateQuantityForItem(item.slug, item.productId, item.quantity + 1)}
+                      disabled={item.quantity >= (item.stock ?? 99)}
+                      onClick={() => updateQuantityForItem(item.productId, item.quantity + 1)}
                     >
                       <Plus aria-hidden="true" />
                     </Button>
@@ -147,8 +146,8 @@ export default function CartView() {
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove ${item.name} from bag`}
-                    disabled={mutationPending}
-                    onClick={() => removeItem(item.slug)}
+                    disabled={useRemoveCartItem.isPending}
+                    onClick={() => removeItem(item.productId)}
                   >
                     <Trash2 aria-hidden="true" className="text-muted-foreground" />
                   </Button>

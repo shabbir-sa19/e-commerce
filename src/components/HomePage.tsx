@@ -4,7 +4,7 @@ import { buttonVariants } from './ui/button'
 
 const HomePage = () => {
   return (
-    <section className="relative flex w-full h-full ">
+    <section className="relative flex w-full h-full">
       <div className="">
         <Image src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=2200&q=85"
           alt="Warm, sunlit living room with natural materials"
